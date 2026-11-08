@@ -566,7 +566,7 @@ def reset_game():
     global start_time, time_left, tile_map, anim_time
     global status_effects, flash_color, flash_until, event_msg, event_msg_until
     global enemies, bullets, p_bullets, gun_acquired, last_player_shot
-    global current_level, gun_relative_angle
+    global current_level, gun_relative_angle, camera_mode_idx, camera_angle
 
     player_grid[:]         = [0, 0]
     player_world[:]        = [0.0, 0.0]
@@ -594,6 +594,8 @@ def reset_game():
     last_player_shot   = 0.0
     current_level      = 1
     gun_relative_angle = 0.0
+    camera_mode_idx    = 1
+    camera_angle       = 45.0
     anim_time          = 0.0
     tile_map[(0, 0)] = {
         "revealed": True, "visible": True, "type": "safe",
