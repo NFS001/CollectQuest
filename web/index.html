@@ -44,6 +44,15 @@
       <div id="shapes-done-text" class="shapes-done-text">SHAPES COMPLETED: 0/6</div>
     </div>
 
+    <!-- Top-Right Opponent HUD (PvP Only) -->
+    <div id="pvp-card" class="hud-card hidden">
+      <div class="card-accent pvp-accent"></div>
+      <div class="pvp-header">1v1 PRIVATE MATCH</div>
+      <div id="pvp-opp-name" class="pvp-opp-name">VS: Opponent</div>
+      <div id="pvp-opp-hp" class="pvp-stat">OPP HP: 5/5</div>
+      <div id="pvp-opp-prog" class="pvp-stat">OPP SHAPES: 0/15</div>
+    </div>
+
     <!-- Bottom-Left Controls & Dash -->
     <div id="bottom-left">
       <div id="combo-badge" class="combo-badge hidden">COMBO x2!</div>
@@ -98,8 +107,27 @@
           <input id="menu-name-input" type="text" maxlength="20" placeholder="Enter name (or Guest_ID)" />
         </div>
         <div class="modal-actions">
-          <button id="play-btn" class="btn-primary">PLAY NOW</button>
+          <button id="play-btn" class="btn-primary">PLAY SOLO</button>
           <button id="open-lb-btn" class="btn-secondary">LEADERBOARD</button>
+        </div>
+        <div class="pvp-menu-box">
+          <div class="pvp-menu-title">PRIVATE 1v1 ONLINE ROOM (No AI &bull; AK-47 PvP)</div>
+          <div class="pvp-menu-row">
+            <button id="create-room-btn" class="btn-pvp">CREATE ROOM</button>
+            <input id="room-code-input" type="text" maxlength="6" placeholder="ROOM CODE" />
+            <button id="join-room-btn" class="btn-secondary">JOIN</button>
+          </div>
+          <div id="room-status-msg" class="room-status-msg"></div>
+        </div>
+      </div>
+
+      <div id="lobby-box" class="modal-box hidden">
+        <h1 class="modal-title">PRIVATE 1v1 ROOM</h1>
+        <p class="modal-subtitle">Share this code with Player 2 to start the match:</p>
+        <div id="lobby-code" class="lobby-code">------</div>
+        <p id="lobby-wait-text" class="modal-subtitle">Waiting for Player 2 to join...</p>
+        <div class="modal-actions">
+          <button id="cancel-lobby-btn" class="btn-secondary">CANCEL</button>
         </div>
       </div>
 

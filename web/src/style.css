@@ -587,3 +587,98 @@ button {
 .lb-row.top1 { color: #ffd826; font-weight: 800; }
 .lb-row.top2 { color: #d8e6ff; font-weight: 700; }
 .lb-row.top3 { color: #f0a875; font-weight: 700; }
+
+#pvp-card {
+  top: 10px;
+  right: 16px;
+  width: 210px;
+}
+
+.pvp-accent {
+  background: #ff4757;
+}
+
+.pvp-header {
+  font-size: 11px;
+  font-weight: 800;
+  color: #ff6b81;
+  letter-spacing: 0.6px;
+  margin-top: 2px;
+  margin-bottom: 4px;
+}
+
+.pvp-opp-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+  margin-bottom: 4px;
+}
+
+.pvp-stat {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffd1d6;
+  margin-bottom: 2px;
+}
+
+.pvp-menu-box {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.pvp-menu-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #ff8c94;
+  margin-bottom: 10px;
+}
+
+.pvp-menu-row {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pvp-menu-row input {
+  width: 120px;
+  text-align: center;
+  text-transform: uppercase;
+  font-weight: 800;
+  letter-spacing: 2px;
+  padding: 9px 10px;
+  border-radius: 6px;
+  border: 1px solid #4c5d82;
+  background: #0d121f;
+  color: #fff;
+}
+
+.btn-pvp {
+  background: #c9303e;
+  color: #fff;
+}
+
+.btn-pvp:hover {
+  background: #e03c4b;
+}
+
+.room-status-msg {
+  font-size: 12px;
+  color: #ff8c94;
+  min-height: 16px;
+  margin-top: 8px;
+}
+
+.lobby-code {
+  display: inline-block;
+  font-size: 36px;
+  font-weight: 900;
+  letter-spacing: 6px;
+  padding: 12px 28px;
+  margin: 10px 0 16px;
+  border-radius: 8px;
+  background: #0b101d;
+  border: 2px dashed #ff6b81;
+  color: #ffd826;
+}

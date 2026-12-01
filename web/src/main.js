@@ -194,11 +194,11 @@ function buildAK47() {
   return g;
 }
 
-function buildPlayerMesh() {
+function buildPlayerMesh(vestColorHex = 0x47543a) {
   const root = new THREE.Group();
   const pantsMat = new THREE.MeshLambertMaterial({ color: 0x424d38 });
   const jacketMat = new THREE.MeshLambertMaterial({ color: 0x262422 });
-  const vestMat = new THREE.MeshLambertMaterial({ color: 0x47543a });
+  const vestMat = new THREE.MeshLambertMaterial({ color: vestColorHex });
   const bootMat = new THREE.MeshLambertMaterial({ color: 0x171412 });
   const skinMat = new THREE.MeshLambertMaterial({ color: 0xe0b594 });
   const hairMat = new THREE.MeshLambertMaterial({ color: 0x241a14 });
@@ -405,8 +405,29 @@ let mouseDown = false;
 let lastCamEye = new THREE.Vector3(0, 3, 5);
 let lastCamDir = new THREE.Vector3(0, 0, -1);
 
-const playerModel = buildPlayerMesh();
+const playerModel = buildPlayerMesh(0x47543a);
 entityGroup.add(playerModel.root);
+
+// Opponent 3D Action Figure (crimson vest) for 1v1 PvP mode
+const oppModel = buildPlayerMesh(0xa82834);
+oppModel.root.visible = false;
+oppModel.rifle.visible = true;
+entityGroup.add(oppModel.root);
+
+const pvp = {
+  active: false,
+  code: null,
+  slot: "p1",
+  seed: 0,
+  syncTimer: null,
+  lobbyTimer: null,
+  syncInFlight: false,
+  pendingTiles: [],
+  pendingHits: 0,
+  pendingShots: [],
+  opp: null,
+  oppTargetPos: new THREE.Vector3(9, 0, 0),
+};
 
 // First-person AK-47 viewmodel attached to camera
 const fpGun = buildAK47();
@@ -447,6 +468,14 @@ const ui = {
   flash: document.getElementById("screen-flash"),
   modalOverlay: document.getElementById("modal-overlay"),
   menuBox: document.getElementById("menu-box"),
+  lobbyBox: document.getElementById("lobby-box"),
+  lobbyCode: document.getElementById("lobby-code"),
+  roomCodeInput: document.getElementById("room-code-input"),
+  roomStatusMsg: document.getElementById("room-status-msg"),
+  pvpCard: document.getElementById("pvp-card"),
+  pvpOppName: document.getElementById("pvp-opp-name"),
+  pvpOppHp: document.getElementById("pvp-opp-hp"),
+  pvpOppProg: document.getElementById("pvp-opp-prog"),
   endBox: document.getElementById("end-box"),
   endTitle: document.getElementById("end-title"),
   endStats: document.getElementById("end-stats"),
@@ -561,35 +590,59 @@ function updateTileVisual(tile) {
   tile.baseMesh.material.color.setHex(capColor).multiplyScalar(0.55);
 }
 
+function seededRand(seed, c, r, salt) {
+  let h = (seed ^ Math.imul(c, 374761393) ^ Math.imul(r, 668265263) ^ Math.imul(salt, 1442695041)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
 function getTile(col, row) {
   const key = `${col},${row}`;
   if (tileMap.has(key)) return tileMap.get(key);
 
-  const nearSpawn = Math.abs(col) <= 2 && Math.abs(row) <= 2;
+  // In PvP mode, use 180-degree rotational symmetry around (0,0) so both players
+  // get an identically fair world and equidistant collectibles/powerups!
+  let hCol = col, hRow = row;
+  if (pvp.active) {
+    if (col < 0 || (col === 0 && row < 0)) {
+      hCol = -col;
+      hRow = -row;
+    }
+  }
+  const rand = (salt) => (pvp.active ? seededRand(pvp.seed, hCol, hRow, salt) : Math.random());
+
+  const nearSoloSpawn = !pvp.active && Math.abs(col) <= 2 && Math.abs(row) <= 2;
+  const nearPvpSpawn = pvp.active && ((Math.abs(col + 3) <= 1 && Math.abs(row) <= 1) || (Math.abs(col - 3) <= 1 && Math.abs(row) <= 1));
+  const nearSpawn = nearSoloSpawn || nearPvpSpawn;
+  const isOriginSpawn = !pvp.active && col === 0 && row === 0;
+  const isPvpPad = pvp.active && ((col === -3 && row === 0) || (col === 3 && row === 0));
+
   let type = "safe", shape = null, powerup = null, trapType = null, height = 0, pillar = false;
-  let revealed = col === 0 && row === 0;
+  let revealed = isOriginSpawn || isPvpPad;
   let visible = revealed;
 
-  if (!(col === 0 && row === 0)) {
-    const r = Math.random();
+  if (!isOriginSpawn && !isPvpPad) {
+    const r = rand(1);
     if (r < ITEM_PROB) {
       type = "item";
-      shape = chooseItemShape();
-      height = Math.random() < 0.25 ? STEP_HEIGHT : 0;
+      shape = pvp.active
+        ? SHAPES[Math.floor(rand(2) * SHAPES.length)]
+        : chooseItemShape();
+      height = rand(3) < 0.25 ? STEP_HEIGHT : 0;
     } else if (r < ITEM_PROB + POWERUP_PROB) {
       type = "powerup";
-      powerup = POWERUP_TYPES[Math.floor(Math.random() * POWERUP_TYPES.length)];
+      powerup = POWERUP_TYPES[Math.floor(rand(4) * POWERUP_TYPES.length)];
     } else if (!nearSpawn && r < ITEM_PROB + POWERUP_PROB + TRAP_PROB_BY_LEVEL[currentLevel]) {
       type = "trap";
-      trapType = TRAP_TYPES[Math.floor(Math.random() * TRAP_TYPES.length)];
-    } else if (!nearSpawn && Math.random() < PILLAR_PROB) {
+      trapType = TRAP_TYPES[Math.floor(rand(5) * TRAP_TYPES.length)];
+    } else if (!nearSpawn && rand(6) < PILLAR_PROB) {
       type = "pillar";
       height = PILLAR_HEIGHT;
       pillar = true;
       revealed = true;
       visible = true;
     } else {
-      height = Math.random() < STEP_PROB ? STEP_HEIGHT : 0;
+      height = rand(7) < STEP_PROB ? STEP_HEIGHT : 0;
     }
   }
 
@@ -673,6 +726,7 @@ function collectItemTile(tile) {
   tile.type = "collected";
   tile.revealed = true;
   tile.visible = true;
+  if (pvp.active) pvp.pendingTiles.push(tile.key);
   if (tile.floatObj) {
     tile.group.remove(tile.floatObj);
     tile.floatObj = null;
@@ -701,6 +755,7 @@ function collectItemTile(tile) {
 
 function applyPowerup(tile) {
   const pt = tile.powerup;
+  if (pvp.active) pvp.pendingTiles.push(tile.key);
   sound.play("powerup");
   spawnParticles(tile.col * TILE_SIZE, tile.height + 1.0, tile.row * TILE_SIZE, POWERUP_COLOR[pt], 16);
 
@@ -834,6 +889,7 @@ function buildEnemyMesh(kind) {
 }
 
 function maybeSpawnEnemies() {
+  if (pvp.active) return; // No AI enemies in 1v1 Private Room mode
   if (progressFraction() < ENEMY_SPAWN_PROGRESS) return;
   const maxE = currentLevel + 1;
   if (enemies.length >= maxE) return;
@@ -965,6 +1021,15 @@ function getCameraAimTarget() {
       if (perp < 1.65 && proj < bestT) bestT = proj;
     }
   }
+  if (pvp.active && pvp.opp && pvp.opp.alive !== false) {
+    const ox = pvp.oppTargetPos.x, oy = pvp.oppTargetPos.y + 1.1, oz = pvp.oppTargetPos.z;
+    const vx = ox - ex, vy = oy - ey, vz = oz - ez;
+    const proj = vx * dx + vy * dy + vz * dz;
+    if (proj > 1.5) {
+      const perp = Math.hypot(ex + dx * proj - ox, ey + dy * proj - oy, ez + dz * proj - oz);
+      if (perp < 1.65 && proj < bestT) bestT = proj;
+    }
+  }
   return new THREE.Vector3(ex + dx * bestT, ey + dy * bestT, ez + dz * bestT);
 }
 
@@ -1014,6 +1079,9 @@ function playerShoot() {
   bm.lookAt(sx + vx, sy + vy, sz + vz);
   fxGroup.add(bm);
   pBullets.push({ x: sx, y: sy, z: sz, vx: vx * speed, vy: vy * speed, vz: vz * speed, mesh: bm });
+  if (pvp.active) {
+    pvp.pendingShots.push({ x: sx, y: sy, z: sz, vx: vx * speed, vy: vy * speed, vz: vz * speed });
+  }
 }
 
 function updateBullets(dt) {
@@ -1023,7 +1091,7 @@ function updateBullets(dt) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
     b.mesh.position.set(b.x, b.y, b.z);
     const d = Math.hypot(b.x - playerPos.x, b.y - (playerPos.y + 1.2), b.z - playerPos.z);
-    if (d < 1.2) {
+    if (!b.visualOnly && d < 1.2) {
       if (consumeShield()) {
         showEvent("SHIELD SHATTERED! Blocked 1 shot!", 1.5);
       } else {
@@ -1068,6 +1136,16 @@ function updateBullets(dt) {
         }
         hit = true;
         break;
+      }
+    }
+    if (!hit && pvp.active && pvp.opp && pvp.opp.alive) {
+      const ox = pvp.oppTargetPos.x, oy = pvp.oppTargetPos.y + 1.1, oz = pvp.oppTargetPos.z;
+      if (Math.hypot(b.x - ox, b.y - oy, b.z - oz) < 1.25) {
+        pvp.pendingHits += 1;
+        hitmarkerUntil = now + 0.16;
+        spawnParticles(b.x, b.y, b.z, 0xff4040, 10);
+        sound.play("enemy_hit");
+        hit = true;
       }
     }
     const bc = Math.round(b.x / TILE_SIZE), br = Math.round(b.z / TILE_SIZE);
@@ -1254,7 +1332,121 @@ function renderLeaderboard(scores, storage) {
 // ─────────────────────────────────────────────────────────────
 //  RESET / END GAME / HUD
 // ─────────────────────────────────────────────────────────────
-function resetGame() {
+function stopPvpTimers() {
+  if (pvp.syncTimer) { clearInterval(pvp.syncTimer); pvp.syncTimer = null; }
+  if (pvp.lobbyTimer) { clearInterval(pvp.lobbyTimer); pvp.lobbyTimer = null; }
+}
+
+function startPvpSync() {
+  stopPvpTimers();
+  pvp.syncTimer = setInterval(async () => {
+    if (!pvp.active || gameState !== "playing" || pvp.syncInFlight) return;
+    pvp.syncInFlight = true;
+    const sendTiles = pvp.pendingTiles.splice(0, pvp.pendingTiles.length);
+    const sendHits = pvp.pendingHits;
+    pvp.pendingHits = 0;
+    const sendShots = pvp.pendingShots.splice(0, pvp.pendingShots.length);
+    try {
+      const res = await fetch("/api/room", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "sync",
+          code: pvp.code,
+          slot: pvp.slot,
+          state: {
+            name: getPlayerName(),
+            x: playerPos.x,
+            y: playerPos.y,
+            z: playerPos.z,
+            yaw: playerYaw,
+            facing: playerFacing,
+            hp: playerHealth,
+            collected: totalCollected(),
+            alive: playerHealth > 0,
+            won: false,
+            shield: hasEffect("shield"),
+            moving: playerMoving,
+          },
+          newTiles: sendTiles,
+          hitsOnOpp: sendHits,
+          newShots: sendShots,
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok || gameState !== "playing") return;
+
+      if (data.opponent) {
+        pvp.opp = data.opponent;
+        pvp.oppTargetPos.set(data.opponent.x, data.opponent.y, data.opponent.z);
+        oppModel.root.visible = data.opponent.alive !== false;
+        ui.pvpOppName.textContent = `VS: ${data.opponent.name || "Opponent"}`;
+        ui.pvpOppHp.textContent = `OPP HP: ${Math.max(0, data.opponent.hp)}/${MAX_HEALTH}`;
+        ui.pvpOppProg.textContent = `OPP SHAPES: ${data.opponent.collected || 0}/${totalTarget()}`;
+      }
+
+      // Sync tiles collected by opponent
+      for (const key of (data.collectedTiles || [])) {
+        const t = tileMap.get(key);
+        if (t && (t.type === "item" || t.type === "powerup")) {
+          t.type = "collected";
+          t.revealed = true;
+          t.visible = true;
+          if (t.floatObj) { t.group.remove(t.floatObj); t.floatObj = null; }
+          updateTileVisual(t);
+        }
+      }
+
+      // Spawn opponent bullet tracers
+      for (const s of (data.oppShots || [])) {
+        const bm = new THREE.Mesh(
+          new THREE.BoxGeometry(0.06, 0.06, 0.52),
+          new THREE.MeshBasicMaterial({ color: 0xff4433 })
+        );
+        bm.position.set(s.x, s.y, s.z);
+        bm.lookAt(s.x + s.vx, s.y + s.vy, s.z + s.vz);
+        fxGroup.add(bm);
+        // Visual bullet (damage is authoritative via hitsOnMe)
+        bullets.push({ x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, mesh: bm, visualOnly: true });
+      }
+
+      // Apply hits dealt by opponent
+      for (let h = 0; h < (data.hitsOnMe || 0); h++) {
+        if (consumeShield()) {
+          showEvent("SHIELD SHATTERED! Blocked opponent shot!", 1.5);
+        } else {
+          playerHealth -= 1;
+          flashScreen("#cc0000", 0.5);
+          showEvent("! HIT BY OPPONENT  -1 HEART !", 1.5);
+          spawnParticles(playerPos.x, playerPos.y + 1.2, playerPos.z, 0xff2626, 12);
+          if (playerHealth <= 0) {
+            endGame("lose_hp", "Eliminated by opponent!");
+            return;
+          }
+          sound.play("hurt");
+        }
+      }
+
+      // Check authoritative room winner
+      if (data.winnerSlot && gameState === "playing") {
+        if (data.winnerSlot === pvp.slot) {
+          const msg = data.winReason === "eliminated" ? "Opponent eliminated!" : "Collected all shapes first!";
+          endGame("win", msg);
+        } else {
+          const msg = data.winReason === "collected" ? "Opponent collected all shapes first!" : "You were eliminated!";
+          endGame("lose_hp", msg);
+        }
+      }
+    } catch {
+      // Ignore transient network hiccups
+    } finally {
+      pvp.syncInFlight = false;
+    }
+  }, 140);
+}
+
+function resetGame(pvpConfig = null) {
+  stopPvpTimers();
   for (const t of tileMap.values()) worldGroup.remove(t.group);
   tileMap.clear();
   for (const e of enemies) entityGroup.remove(e.mesh);
@@ -1270,18 +1462,45 @@ function resetGame() {
   armedTraps = [];
   statusEffects = [];
 
-  playerGrid = [0, 0];
-  playerPos.set(0, 0, 0);
+  if (pvpConfig) {
+    pvp.active = true;
+    pvp.code = pvpConfig.code;
+    pvp.slot = pvpConfig.slot;
+    pvp.seed = pvpConfig.seed;
+    pvp.pendingTiles = [];
+    pvp.pendingHits = 0;
+    pvp.pendingShots = [];
+    pvp.opp = null;
+    const spawnCol = pvp.slot === "p1" ? -3 : 3;
+    playerGrid = [spawnCol, 0];
+    playerPos.set(spawnCol * TILE_SIZE, 0, 0);
+    playerYaw = pvp.slot === "p1" ? -Math.PI / 2 : Math.PI / 2;
+    playerFacing = playerYaw;
+    pvp.oppTargetPos.set(-spawnCol * TILE_SIZE, 0, 0);
+    oppModel.root.position.copy(pvp.oppTargetPos);
+    oppModel.root.visible = true;
+    gunAcquired = true;
+    playerModel.rifle.visible = true;
+    ui.pvpCard.classList.remove("hidden");
+  } else {
+    pvp.active = false;
+    pvp.code = null;
+    oppModel.root.visible = false;
+    ui.pvpCard.classList.add("hidden");
+    playerGrid = [0, 0];
+    playerPos.set(0, 0, 0);
+    playerYaw = 0;
+    playerFacing = 0;
+    gunAcquired = false;
+    playerModel.rifle.visible = false;
+  }
+
   playerVy = 0;
   playerGrounded = true;
-  playerYaw = 0;
   playerPitch = -0.10;
-  playerFacing = 0;
   playerHealth = MAX_HEALTH;
   shapeCollected = Object.fromEntries(SHAPES.map((s) => [s, 0]));
   currentLevel = 1;
-  gunAcquired = false;
-  playerModel.rifle.visible = false;
   fpGun.visible = false;
   comboCount = 0;
   comboUntil = 0;
@@ -1295,28 +1514,63 @@ function resetGame() {
 
   scene.background.setHex(LEVEL_THEMES[1].sky);
   scene.fog.color.setHex(LEVEL_THEMES[1].sky);
-  getTile(0, 0);
+  getTile(playerGrid[0], playerGrid[1]);
 
   ui.modalOverlay.classList.add("hidden");
   ui.menuBox.classList.add("hidden");
+  ui.lobbyBox.classList.add("hidden");
   ui.endBox.classList.add("hidden");
   sound.startDuff();
+  if (pvp.active) {
+    showEvent("1v1 MATCH STARTED! AK-47 ACTIVE — RACE OR ELIMINATE!", 2.8);
+    startPvpSync();
+  }
   canvas.requestPointerLock?.();
 }
 
-function endGame(state) {
+function endGame(state, customMsg = null) {
+  const wasPvp = pvp.active;
+  const elapsed = Math.max(0.1, performance.now() / 1000 - startTime);
+  const won = state === "win";
+
+  if (wasPvp && pvp.code) {
+    // Send final state to room so opponent immediately sees the result
+    fetch("/api/room", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "sync",
+        code: pvp.code,
+        slot: pvp.slot,
+        state: {
+          name: getPlayerName(),
+          x: playerPos.x, y: playerPos.y, z: playerPos.z,
+          yaw: playerYaw, facing: playerFacing,
+          hp: playerHealth,
+          collected: totalCollected(),
+          alive: state !== "lose_hp",
+          won,
+          shield: false,
+          moving: false,
+        },
+        newTiles: pvp.pendingTiles.splice(0, pvp.pendingTiles.length),
+        hitsOnOpp: pvp.pendingHits,
+      }),
+    }).catch(() => {});
+  }
+
+  stopPvpTimers();
   gameState = state;
   document.exitPointerLock?.();
   sound.stopDuff();
-  sound.play(state === "win" ? "win" : "lose");
+  sound.play(won ? "win" : "lose");
 
   ui.modalOverlay.classList.remove("hidden");
   ui.menuBox.classList.add("hidden");
+  ui.lobbyBox.classList.add("hidden");
   ui.endBox.classList.remove("hidden");
   ui.submitStatus.textContent = "";
 
-  const elapsed = Math.max(0.1, performance.now() / 1000 - startTime);
-  const won = state === "win";
   const collected = totalCollected();
   const total = totalTarget();
   const activeName = getPlayerName();
@@ -1324,11 +1578,11 @@ function endGame(state) {
   if (won) {
     ui.endTitle.textContent = "YOU WIN!";
     ui.endTitle.style.color = "#45ff66";
-    ui.endStats.textContent = `Collected all ${total} shapes in ${elapsed.toFixed(2)}s!`;
+    ui.endStats.textContent = customMsg || `Collected all ${total} shapes in ${elapsed.toFixed(2)}s!`;
   } else {
     ui.endTitle.textContent = state === "lose_hp" ? "YOU DIED!" : "TIME'S UP!";
     ui.endTitle.style.color = "#ff4040";
-    ui.endStats.textContent = `Collected ${collected} / ${total} required shapes.`;
+    ui.endStats.textContent = customMsg || `Collected ${collected} / ${total} required shapes.`;
   }
 
   ui.submitRow.classList.remove("hidden");
@@ -1506,6 +1760,24 @@ function updateHUD() {
     ctx.beginPath(); ctx.arc(sx, sy, pulseR + (clamped ? 2 : 0), 0, Math.PI * 2); ctx.stroke();
   }
 
+  // Opponent blip on GTA Minimap in PvP mode
+  if (pvp.active && pvp.opp && pvp.opp.alive !== false) {
+    const dx = pvp.oppTargetPos.x - playerPos.x, dz = pvp.oppTargetPos.z - playerPos.z;
+    let lx = (dx * cosY - dz * sinY) * pxPerUnit;
+    let ly = (dx * sinY + dz * cosY) * pxPerUnit;
+    let clamped = false;
+    if (Math.abs(lx) > half - 4 || Math.abs(ly) > half - 4) {
+      const sc = (half - 4) / Math.max(Math.abs(lx), Math.abs(ly));
+      lx *= sc; ly *= sc; clamped = true;
+    }
+    const sx = cx + lx, sy = cy + ly;
+    ctx.fillStyle = "#ff4757";
+    ctx.beginPath(); ctx.arc(sx, sy, clamped ? 3.8 : 4.6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(255, 107, 129, 0.9)";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(sx, sy, pulseR + (clamped ? 2 : 0), 0, Math.PI * 2); ctx.stroke();
+  }
+
   ctx.fillStyle = "#ffffff";
   ctx.beginPath(); ctx.arc(cx, cy, 4.2, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = "#4dffe6";
@@ -1574,11 +1846,81 @@ window.addEventListener("mousemove", (e) => {
   playerPitch = Math.max(-1.2, Math.min(1.2, playerPitch - e.movementY * 0.0028));
 });
 
-document.getElementById("play-btn").onclick = () => resetGame();
-document.getElementById("restart-btn").onclick = () => resetGame();
+document.getElementById("play-btn").onclick = () => resetGame(null);
+document.getElementById("restart-btn").onclick = () => resetGame(null);
 document.getElementById("back-menu-btn").onclick = () => {
+  stopPvpTimers();
+  pvp.active = false;
+  oppModel.root.visible = false;
+  ui.pvpCard.classList.add("hidden");
   gameState = "menu";
   ui.endBox.classList.add("hidden");
+  ui.lobbyBox.classList.add("hidden");
+  ui.menuBox.classList.remove("hidden");
+};
+document.getElementById("create-room-btn").onclick = async () => {
+  ui.roomStatusMsg.textContent = "Creating private room...";
+  try {
+    const res = await fetch("/api/room", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "create", name: getPlayerName() }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      ui.roomStatusMsg.textContent = data.error || "Could not create room.";
+      return;
+    }
+    ui.roomStatusMsg.textContent = "";
+    ui.menuBox.classList.add("hidden");
+    ui.lobbyBox.classList.remove("hidden");
+    ui.lobbyCode.textContent = data.room.code;
+    stopPvpTimers();
+    pvp.lobbyTimer = setInterval(async () => {
+      try {
+        const sres = await fetch("/api/room", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "status", code: data.room.code }),
+        });
+        const sdata = await sres.json();
+        if (sdata.ok && sdata.room.status === "playing") {
+          stopPvpTimers();
+          resetGame({ code: sdata.room.code, slot: "p1", seed: sdata.room.seed });
+        }
+      } catch {}
+    }, 900);
+  } catch {
+    ui.roomStatusMsg.textContent = "Room API unavailable offline.";
+  }
+};
+document.getElementById("join-room-btn").onclick = async () => {
+  const code = ui.roomCodeInput.value.trim().toUpperCase();
+  if (code.length < 4) {
+    ui.roomStatusMsg.textContent = "Enter a valid 6-character room code.";
+    return;
+  }
+  ui.roomStatusMsg.textContent = "Joining room...";
+  try {
+    const res = await fetch("/api/room", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "join", code, name: getPlayerName() }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      ui.roomStatusMsg.textContent = data.error || "Could not join room.";
+      return;
+    }
+    ui.roomStatusMsg.textContent = "";
+    resetGame({ code: data.room.code, slot: "p2", seed: data.room.seed });
+  } catch {
+    ui.roomStatusMsg.textContent = "Room API unavailable offline.";
+  }
+};
+document.getElementById("cancel-lobby-btn").onclick = () => {
+  stopPvpTimers();
+  ui.lobbyBox.classList.add("hidden");
   ui.menuBox.classList.remove("hidden");
 };
 document.getElementById("open-lb-btn").onclick = () => {
@@ -1745,6 +2087,19 @@ function animate() {
   playerModel.shieldGroup.visible = hasEffect("shield");
   if (playerModel.shieldGroup.visible) {
     playerModel.ring.rotation.z += dt * 1.6;
+  }
+
+  // Animate opponent mesh in PvP mode
+  if (pvp.active && pvp.opp && oppModel.root.visible) {
+    oppModel.root.position.lerp(pvp.oppTargetPos, Math.min(1, dt * 12));
+    oppModel.root.rotation.y = pvp.opp.facing || 0;
+    const oLeg = pvp.opp.moving ? Math.sin(animTime * 11) * 0.45 : 0;
+    oppModel.legs[0].rotation.x = oLeg;
+    oppModel.legs[1].rotation.x = -oLeg;
+    oppModel.rightArm.rotation.x = 1.45;
+    oppModel.leftArm.rotation.x = 1.25;
+    oppModel.shieldGroup.visible = Boolean(pvp.opp.shield);
+    if (oppModel.shieldGroup.visible) oppModel.ring.rotation.z += dt * 1.6;
   }
 
   updateCamera();
