@@ -1,16 +1,18 @@
-# CollectQuest
+# CollectQuest 3D
 
-CollectQuest is a 3D grid-based collection game built with Python, PyOpenGL, and GLUT. Explore procedurally generated tiles, collect the required shapes, and avoid traps and enemies before time runs out.
+CollectQuest 3D is an infinite 3D voxel-grid action-collection game built with Python, PyOpenGL, and GLUT. Explore procedurally generated 3D terrain, collect all required geometric shapes before time runs out, dodge telegraphed traps, and fight off incoming hunters with an AK-47.
 
-![CollectQuest gameplay screenshot](images/collectquest-gameplay.png)
+![CollectQuest 3D gameplay screenshot](images/collectquest-gameplay.jpg)
 
 ## Features
 
-- Six collectible shapes, each with a collection quota
-- Procedurally generated item, trap, power-up, and safe tiles
-- Three camera modes: top-down, angled, and first-person
-- Health and timer limits, status effects, and multiple difficulty levels
-- Enemies and shooting combat that unlock as you make progress
+- **3D Voxel World & Level Themes:** Layered 3D blocks, raised platforms, obstacle pillars, directional lighting, and atmospheric fog across three visual themes (*Emerald Day*, *Amber Sunset*, and *Neon Midnight*)
+- **Third-Person & First-Person Cameras:** PUBG-style over-the-shoulder third-person camera by default, plus first-person and top-down views (`C`)
+- **Six Collectible Shapes:** Live spinning 3D shape icons in the scorecard (`sphere`, `cube`, `cone`, `torus`, `diamond`, `star`) with quota-tracked progress and combo streak bonuses
+- **3D Power-Ups:** Recognizable floating 3D icons for **Shield** (one-hit 3D shield bubble + timer), **Speed** (lightning bolt), **Magnet** (red-white horseshoe magnet), and **Reveal** (magnifying glass)
+- **Telegraphed 3D Traps:** Spikes, tar pools, smoke mines, and drain vortices with a short fuse so you can **Jump (`Space`)** or **Dash (`Shift`)** to disarm them
+- **CS:GO-Style AK-47 Combat & GTA Minimap:** Rapid-fire AK-47 with dynamic crosshair, hitmarkers, 3D particle bursts, enemy drops, and a rotating bottom-right minimap showing approaching hunters
+- **Synthesized Audio:** Non-blocking Duff-style percussion loop and sound effects for actions, traps, timer ticks, and approaching enemies (`V` to mute)
 
 ## Requirements
 
@@ -36,15 +38,17 @@ py CollectQuest.py
 
 ## Controls
 
-| Key / input | Action |
+| Key / Input | Action |
 | --- | --- |
-| W / S | Move forward / backward |
-| A / D | Move left / right |
-| Up / Down arrows | Move forward / backward |
-| Left / Right arrows | Orbit the camera |
-| C | Cycle camera mode |
-| Q / E | Rotate the gun after it is acquired |
-| Space / left mouse button | Shoot after the gun is acquired |
-| R | Restart the game |
+| `W / A / S / D` or Arrow `Up / Down` | Move forward / strafe / backward |
+| `Mouse` or Arrow `Left / Right` | Look / orbit camera |
+| `Space` | Jump |
+| `Shift` | Dash |
+| `Left Click` (hold) or `F` | Shoot AK-47 (unlocks at 40% progress) |
+| `C` | Cycle camera (`Angled` 3rd-person, `First Person`, `Top Down`) |
+| `M` / `Tab` / `Esc` | Lock / unlock mouse cursor |
+| `V` | Mute / unmute sound & percussion |
+| `F11` | Toggle fullscreen |
+| `R` | Restart the game |
 
-Collect every required shape before the three-minute timer expires. Traps and enemy hits reduce health; losing all five hearts or running out of time ends the game.
+Collect every required shape before the timer expires. Losing all five hearts or running out of time ends the run.
