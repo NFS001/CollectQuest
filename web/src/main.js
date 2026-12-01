@@ -1235,12 +1235,16 @@ async function fetchLeaderboard() {
 
 function renderLeaderboard(scores, storage) {
   if (!scores.length) {
-    ui.lbList.innerHTML = `<div style="color:#8da0c4">No scores yet — be the first to win!</div>`;
+    ui.lbList.innerHTML = `<div style="color:#8da0c4">No scores yet — play a round!</div>`;
     return;
   }
   ui.lbList.innerHTML = scores.map((s, i) => {
     const cls = i === 0 ? "top1" : i === 1 ? "top2" : i === 2 ? "top3" : "";
-    return `<div class="lb-row ${cls}"><span>#${i + 1} ${s.name}</span><span>${Number(s.timeSeconds).toFixed(2)}s</span></div>`;
+    const won = s.won !== false;
+    const scoreText = won
+      ? `WIN &bull; ${Number(s.timeSeconds).toFixed(2)}s`
+      : `${s.collected ?? 0}/${s.total ?? totalTarget()} objects`;
+    return `<div class="lb-row ${cls}"><span>#${i + 1} ${s.name}</span><span>${scoreText}</span></div>`;
   }).join("");
   if (storage === "local") {
     ui.lbList.innerHTML += `<div style="font-size:11px;color:#8da0c4;margin-top:6px">Local preview mode (set MONGODB_URI in Vercel for Atlas)</div>`;
@@ -1311,61 +1315,69 @@ function endGame(state) {
   ui.endBox.classList.remove("hidden");
   ui.submitStatus.textContent = "";
 
-  const elapsed = Math.max(1, performance.now() / 1000 - startTime);
-  if (state === "win") {
-    const activeName = getPlayerName();
+  const elapsed = Math.max(0.1, performance.now() / 1000 - startTime);
+  const won = state === "win";
+  const collected = totalCollected();
+  const total = totalTarget();
+  const activeName = getPlayerName();
+
+  if (won) {
     ui.endTitle.textContent = "YOU WIN!";
     ui.endTitle.style.color = "#45ff66";
-    ui.endStats.textContent = `Collected all ${totalTarget()} shapes in ${elapsed.toFixed(2)}s!`;
-    ui.submitRow.classList.remove("hidden");
-    ui.nameInput.value = activeName;
-    ui.submitBtn.disabled = false;
-
-    const submitScore = async (nameToSave) => {
-      ui.submitStatus.textContent = "Saving score...";
-      try {
-        const res = await fetch("/api/leaderboard", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: nameToSave || activeName, timeSeconds: elapsed }),
-        });
-        const data = await res.json();
-        if (data.ok) {
-          ui.submitStatus.textContent = `Saved as "${nameToSave || activeName}"!`;
-          if (data.scores) renderLeaderboard(data.scores, data.storage);
-        } else {
-          ui.submitStatus.textContent = data.error || "Could not save score.";
-          fetchLeaderboard();
-        }
-      } catch {
-        ui.submitStatus.textContent = "API unavailable in offline preview.";
-        fetchLeaderboard();
-      }
-    };
-
-    // Auto-save score immediately with Player Name or Guest_XXXX
-    submitScore(activeName);
-
-    ui.submitBtn.onclick = () => {
-      const customName = ui.nameInput.value.trim() || activeName;
-      localStorage.setItem("cq_player_name", customName);
-      if (ui.menuNameInput) ui.menuNameInput.value = customName;
-      submitScore(customName);
-    };
-    ui.nameInput.onkeydown = (ev) => {
-      if (ev.key === "Enter") {
-        ev.preventDefault();
-        ui.submitBtn.onclick();
-      }
-    };
-    return;
+    ui.endStats.textContent = `Collected all ${total} shapes in ${elapsed.toFixed(2)}s!`;
   } else {
     ui.endTitle.textContent = state === "lose_hp" ? "YOU DIED!" : "TIME'S UP!";
     ui.endTitle.style.color = "#ff4040";
-    ui.endStats.textContent = `Collected ${totalCollected()} / ${totalTarget()} required shapes.`;
-    ui.submitRow.classList.add("hidden");
-    fetchLeaderboard();
+    ui.endStats.textContent = `Collected ${collected} / ${total} required shapes.`;
   }
+
+  ui.submitRow.classList.remove("hidden");
+  ui.nameInput.value = activeName;
+  ui.submitBtn.disabled = false;
+
+  const submitScore = async (nameToSave) => {
+    ui.submitStatus.textContent = "Saving score...";
+    try {
+      const res = await fetch("/api/leaderboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: nameToSave || activeName,
+          won,
+          timeSeconds: elapsed,
+          collected,
+          total,
+        }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        ui.submitStatus.textContent = `Saved as "${nameToSave || activeName}"!`;
+        if (data.scores) renderLeaderboard(data.scores, data.storage);
+      } else {
+        ui.submitStatus.textContent = data.error || "Could not save score.";
+        fetchLeaderboard();
+      }
+    } catch {
+      ui.submitStatus.textContent = "API unavailable in offline preview.";
+      fetchLeaderboard();
+    }
+  };
+
+  // Auto-save score on both win (fastest time) and loss (objects collected)
+  submitScore(activeName);
+
+  ui.submitBtn.onclick = () => {
+    const customName = ui.nameInput.value.trim() || activeName;
+    localStorage.setItem("cq_player_name", customName);
+    if (ui.menuNameInput) ui.menuNameInput.value = customName;
+    submitScore(customName);
+  };
+  ui.nameInput.onkeydown = (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      ui.submitBtn.onclick();
+    }
+  };
 }
 
 function updateHUD() {

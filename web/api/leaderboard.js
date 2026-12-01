@@ -4,7 +4,6 @@ const DB_NAME = "collectquest";
 const COLLECTION_NAME = "leaderboard";
 
 let cachedClient = null;
-// Fallback in-memory store when MONGODB_URI is not configured yet
 const localFallbackScores = [];
 
 async function getCollection() {
@@ -15,6 +14,21 @@ async function getCollection() {
     await cachedClient.connect();
   }
   return cachedClient.db(DB_NAME).collection(COLLECTION_NAME);
+}
+
+function sortScores(list) {
+  return [...list]
+    .sort((a, b) => {
+      const aWon = Boolean(a.won ?? true);
+      const bWon = Boolean(b.won ?? true);
+      if (aWon !== bWon) return aWon ? -1 : 1;
+      if (aWon) return a.timeSeconds - b.timeSeconds;
+      if ((b.collected ?? 0) !== (a.collected ?? 0)) {
+        return (b.collected ?? 0) - (a.collected ?? 0);
+      }
+      return a.timeSeconds - b.timeSeconds;
+    })
+    .slice(0, 15);
 }
 
 export default async function handler(req, res) {
@@ -32,50 +46,50 @@ export default async function handler(req, res) {
 
     if (req.method === "GET") {
       if (!col) {
-        const sorted = [...localFallbackScores]
-          .sort((a, b) => a.timeSeconds - b.timeSeconds)
-          .slice(0, 15);
-        return res.status(200).json({ ok: true, storage: "local", scores: sorted });
+        return res.status(200).json({ ok: true, storage: "local", scores: sortScores(localFallbackScores) });
       }
-      const scores = await col
-        .find({}, { projection: { _id: 0, name: 1, timeSeconds: 1, createdAt: 1 } })
-        .sort({ timeSeconds: 1 })
-        .limit(15)
+      const raw = await col
+        .find({}, { projection: { _id: 0, name: 1, won: 1, timeSeconds: 1, collected: 1, total: 1, createdAt: 1 } })
+        .sort({ won: -1, collected: -1, timeSeconds: 1 })
+        .limit(50)
         .toArray();
-      return res.status(200).json({ ok: true, storage: "atlas", scores });
+      return res.status(200).json({ ok: true, storage: "atlas", scores: sortScores(raw) });
     }
 
     if (req.method === "POST") {
       const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
       const rawName = String(body.name || "Player").trim();
       const name = (rawName.replace(/[^a-zA-Z0-9 _-]/g, "").slice(0, 20)) || "Player";
+      const won = Boolean(body.won);
       const timeSeconds = Number(body.timeSeconds);
+      const collected = Math.max(0, Math.min(100, Math.floor(Number(body.collected ?? 0))));
+      const total = Math.max(1, Math.min(100, Math.floor(Number(body.total ?? 15))));
 
-      if (!Number.isFinite(timeSeconds) || timeSeconds <= 1 || timeSeconds > 600) {
-        return res.status(400).json({ ok: false, error: "Invalid completion time." });
+      if (!Number.isFinite(timeSeconds) || timeSeconds < 0 || timeSeconds > 600) {
+        return res.status(400).json({ ok: false, error: "Invalid time." });
       }
 
       const entry = {
         name,
+        won,
         timeSeconds: Math.round(timeSeconds * 100) / 100,
+        collected,
+        total,
         createdAt: new Date().toISOString(),
       };
 
       if (!col) {
         localFallbackScores.push(entry);
-        const sorted = [...localFallbackScores]
-          .sort((a, b) => a.timeSeconds - b.timeSeconds)
-          .slice(0, 15);
-        return res.status(201).json({ ok: true, storage: "local", scores: sorted });
+        return res.status(201).json({ ok: true, storage: "local", scores: sortScores(localFallbackScores) });
       }
 
       await col.insertOne(entry);
-      const scores = await col
-        .find({}, { projection: { _id: 0, name: 1, timeSeconds: 1, createdAt: 1 } })
-        .sort({ timeSeconds: 1 })
-        .limit(15)
+      const raw = await col
+        .find({}, { projection: { _id: 0, name: 1, won: 1, timeSeconds: 1, collected: 1, total: 1, createdAt: 1 } })
+        .sort({ won: -1, collected: -1, timeSeconds: 1 })
+        .limit(50)
         .toArray();
-      return res.status(201).json({ ok: true, storage: "atlas", scores });
+      return res.status(201).json({ ok: true, storage: "atlas", scores: sortScores(raw) });
     }
 
     return res.status(405).json({ ok: false, error: "Method not allowed" });
