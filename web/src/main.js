@@ -1206,7 +1206,7 @@ function updateCamera() {
 // ─────────────────────────────────────────────────────────────
 async function fetchLeaderboard() {
   try {
-    const res = await fetch("/api/leaderboard");
+    const res = await fetch("/api/leaderboard", { cache: "no-store" });
     const data = await res.json();
     renderLeaderboard(data.scores || [], data.storage);
   } catch {
@@ -1299,7 +1299,8 @@ function endGame(state) {
     ui.endStats.textContent = `Collected all ${totalTarget()} shapes in ${elapsed.toFixed(2)}s!`;
     ui.submitRow.classList.remove("hidden");
     ui.submitBtn.disabled = false;
-    ui.submitBtn.onclick = async () => {
+    const submitScore = async () => {
+      if (ui.submitBtn.disabled) return;
       ui.submitBtn.disabled = true;
       ui.submitStatus.textContent = "Saving score...";
       try {
@@ -1309,12 +1310,27 @@ function endGame(state) {
           body: JSON.stringify({ name: ui.nameInput.value || "Player", timeSeconds: elapsed }),
         });
         const data = await res.json();
-        ui.submitStatus.textContent = data.ok ? "Score saved!" : "Could not save score.";
+        if (data.ok) {
+          ui.submitStatus.textContent = "Score saved to leaderboard!";
+          ui.submitRow.classList.add("hidden");
+        } else {
+          ui.submitStatus.textContent = data.error || "Could not save score.";
+          ui.submitBtn.disabled = false;
+        }
         if (data.scores) renderLeaderboard(data.scores, data.storage);
       } catch {
         ui.submitStatus.textContent = "API unavailable in offline preview.";
+        ui.submitBtn.disabled = false;
       }
     };
+    ui.submitBtn.onclick = submitScore;
+    ui.nameInput.onkeydown = (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        submitScore();
+      }
+    };
+    setTimeout(() => ui.nameInput.focus(), 50);
   } else {
     ui.endTitle.textContent = state === "lose_hp" ? "YOU DIED!" : "TIME'S UP!";
     ui.endTitle.style.color = "#ff4040";
@@ -1466,6 +1482,7 @@ window.addEventListener("resize", () => {
 });
 
 window.addEventListener("keydown", (e) => {
+  if (document.activeElement === ui.nameInput) return;
   keysDown.add(e.code);
   if (gameState === "menu" && (e.code === "Enter" || e.code === "Space")) {
     resetGame();

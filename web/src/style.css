@@ -400,11 +400,17 @@ html, body, #app {
   height: 2px;
 }
 
+.ch-left  { left: 4px; }
+.ch-right { right: 4px; }
+
 .ch-top, .ch-bottom {
   left: 14px;
   width: 2px;
   height: 6px;
 }
+
+.ch-top    { top: 4px; }
+.ch-bottom { bottom: 4px; }
 
 .ch-dot {
   position: absolute;
