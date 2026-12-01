@@ -402,6 +402,8 @@ let eventMsgUntil = 0;
 
 const keysDown = new Set();
 let mouseDown = false;
+const joyInput = { x: 0, y: 0 };
+const isTouchDevice = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
 let lastCamEye = new THREE.Vector3(0, 3, 5);
 let lastCamDir = new THREE.Vector3(0, 0, -1);
 
@@ -1183,7 +1185,7 @@ function updateMovement(dt) {
   const fwdX = -Math.sin(yaw), fwdZ = -Math.cos(yaw);
   const rightX = Math.cos(yaw), rightZ = -Math.sin(yaw);
 
-  let mf = 0, mr = 0;
+  let mf = -joyInput.y, mr = joyInput.x;
   if (keysDown.has("KeyW") || keysDown.has("ArrowUp")) mf += 1;
   if (keysDown.has("KeyS") || keysDown.has("ArrowDown")) mf -= 1;
   if (keysDown.has("KeyD")) mr += 1;
@@ -1710,6 +1712,11 @@ function updateHUD() {
   ui.crosshair.classList.toggle("hidden", !showCross);
   ui.hitmarker.classList.toggle("hidden", now > hitmarkerUntil);
 
+  const mobCtrl = document.getElementById("mobile-controls");
+  const mobShoot = document.getElementById("mob-shoot-btn");
+  if (mobCtrl) mobCtrl.classList.toggle("hidden", !isTouchDevice || gameState !== "playing");
+  if (mobShoot) mobShoot.classList.toggle("hidden", !gunAcquired);
+
   // GTA-style Minimap
   const ctx = ui.minimapCtx;
   const W = 166, H = 166, cx = W / 2, cy = H / 2, half = W / 2 - 6;
@@ -1845,6 +1852,117 @@ window.addEventListener("mousemove", (e) => {
   playerYaw -= e.movementX * 0.0028;
   playerPitch = Math.max(-1.2, Math.min(1.2, playerPitch - e.movementY * 0.0028));
 });
+
+// Mobile Touch Controls (Joystick + Swipe Aim + Action Buttons)
+const joyBase = document.getElementById("mobile-joystick");
+const joyKnob = document.getElementById("joystick-knob");
+let joyTouchId = null;
+let lookTouchId = null;
+let lookLastX = 0, lookLastY = 0;
+
+if (joyBase && joyKnob) {
+  const updateJoy = (t) => {
+    const rect = joyBase.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxR = rect.width * 0.36;
+    let dx = t.clientX - cx;
+    let dy = t.clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+    joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+    joyInput.x = dx / maxR;
+    joyInput.y = dy / maxR;
+  };
+  joyBase.addEventListener("touchstart", (e) => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    joyTouchId = t.identifier;
+    updateJoy(t);
+  }, { passive: false });
+  joyBase.addEventListener("touchmove", (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === joyTouchId) updateJoy(t);
+    }
+  }, { passive: false });
+  const resetJoy = (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === joyTouchId) {
+        joyTouchId = null;
+        joyInput.x = 0; joyInput.y = 0;
+        joyKnob.style.transform = "translate(0px, 0px)";
+      }
+    }
+  };
+  joyBase.addEventListener("touchend", resetJoy);
+  joyBase.addEventListener("touchcancel", resetJoy);
+}
+
+canvas.addEventListener("touchstart", (e) => {
+  if (gameState !== "playing") return;
+  for (const t of e.changedTouches) {
+    if (lookTouchId === null) {
+      lookTouchId = t.identifier;
+      lookLastX = t.clientX;
+      lookLastY = t.clientY;
+    }
+  }
+}, { passive: true });
+canvas.addEventListener("touchmove", (e) => {
+  if (gameState !== "playing") return;
+  for (const t of e.changedTouches) {
+    if (t.identifier === lookTouchId) {
+      const dx = t.clientX - lookLastX;
+      const dy = t.clientY - lookLastY;
+      lookLastX = t.clientX;
+      lookLastY = t.clientY;
+      playerYaw -= dx * 0.0055;
+      playerPitch = Math.max(-1.2, Math.min(1.2, playerPitch - dy * 0.0045));
+    }
+  }
+}, { passive: true });
+const endLook = (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === lookTouchId) lookTouchId = null;
+  }
+};
+canvas.addEventListener("touchend", endLook);
+canvas.addEventListener("touchcancel", endLook);
+
+document.getElementById("mob-jump-btn")?.addEventListener("touchstart", (e) => {
+  e.preventDefault();
+  if (gameState === "playing" && playerGrounded) {
+    playerVy = JUMP_SPEED;
+    playerGrounded = false;
+    sound.play("jump");
+  }
+}, { passive: false });
+
+document.getElementById("mob-dash-btn")?.addEventListener("touchstart", (e) => {
+  e.preventDefault();
+  const now = performance.now() / 1000;
+  if (gameState === "playing" && now - lastDash >= DASH_COOLDOWN) {
+    lastDash = now;
+    dashUntil = now + DASH_DURATION;
+    sound.play("dash");
+    spawnParticles(playerPos.x, playerPos.y + 0.6, playerPos.z, 0x33f2ff, 10);
+  }
+}, { passive: false });
+
+document.getElementById("mob-cam-btn")?.addEventListener("touchstart", (e) => {
+  e.preventDefault();
+  cameraModeIdx = (cameraModeIdx + 1) % CAMERA_MODES.length;
+}, { passive: false });
+
+const mobShootBtn = document.getElementById("mob-shoot-btn");
+mobShootBtn?.addEventListener("touchstart", (e) => {
+  e.preventDefault();
+  mouseDown = true;
+  playerShoot();
+}, { passive: false });
+mobShootBtn?.addEventListener("touchend", () => { mouseDown = false; });
+mobShootBtn?.addEventListener("touchcancel", () => { mouseDown = false; });
 
 document.getElementById("play-btn").onclick = () => resetGame(null);
 document.getElementById("restart-btn").onclick = () => resetGame(null);
