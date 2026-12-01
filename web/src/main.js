@@ -1523,6 +1523,10 @@ function resetGame(pvpConfig = null) {
   ui.lobbyBox.classList.add("hidden");
   ui.endBox.classList.add("hidden");
   sound.startDuff();
+  if (isTouchDevice) {
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    screen.orientation?.lock?.("landscape").catch(() => {});
+  }
   if (pvp.active) {
     showEvent("1v1 MATCH STARTED! AK-47 ACTIVE — RACE OR ELIMINATE!", 2.8);
     startPvpSync();
@@ -1794,11 +1798,15 @@ function updateHUD() {
 // ─────────────────────────────────────────────────────────────
 //  INPUT & EVENTS
 // ─────────────────────────────────────────────────────────────
-window.addEventListener("resize", () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+const handleResize = () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+  renderer.setSize(w, h);
+};
+window.addEventListener("resize", handleResize);
+window.addEventListener("orientationchange", () => setTimeout(handleResize, 120));
 
 window.addEventListener("keydown", (e) => {
   if (e.target && e.target.tagName === "INPUT") return;
