@@ -1,3 +1,9 @@
 __pycache__/
 *.pyc
 OpenGL/
+web/node_modules/
+web/dist/
+web/.env
+web/.env.local
+.env
+.env.local

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CollectQuest 3D</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Top-Left Status Card -->
+    <div id="status-card" class="hud-card">
+      <div class="card-accent" id="level-accent"></div>
+      <div class="card-header">
+        <span class="game-title">COLLECTQUEST</span>
+        <span class="lvl-badge" id="lvl-badge">LVL 1</span>
+      </div>
+      <div class="hearts-row">
+        <div id="hearts-container" class="hearts"></div>
+        <span id="hp-text" class="hp-text">HP 5/5</span>
+      </div>
+      <div class="bar-wrap">
+        <div class="bar-bg"><div id="timer-fill" class="bar-fill timer-fill"></div></div>
+        <div id="timer-text" class="bar-label">TIME LEFT: 105s</div>
+      </div>
+      <div class="bar-wrap">
+        <div class="bar-bg">
+          <div id="prog-fill" class="bar-fill prog-fill"></div>
+          <div class="thresh-mark" style="left: 40%"></div>
+          <div class="thresh-mark" style="left: 70%"></div>
+        </div>
+        <div id="prog-text" class="bar-label">PROGRESS: 0% (0/15 required)</div>
+      </div>
+      <div id="effects-container" class="effects-list"></div>
+    </div>
+
+    <!-- Top-Center Scorecard -->
+    <div id="scorecard" class="hud-card">
+      <div class="card-accent gold-accent"></div>
+      <div class="scorecard-title">OBJECTS TO COLLECT</div>
+      <div id="shapes-list" class="shapes-list"></div>
+      <div id="shapes-done-text" class="shapes-done-text">SHAPES COMPLETED: 0/6</div>
+    </div>
+
+    <!-- Bottom-Left Controls & Dash -->
+    <div id="bottom-left">
+      <div id="combo-badge" class="combo-badge hidden">COMBO x2!</div>
+      <div class="dash-row">
+        <div class="dash-bg"><div id="dash-fill" class="dash-fill"></div></div>
+        <span id="dash-text" class="dash-text">DASH READY</span>
+      </div>
+      <div id="gun-hint" class="gun-hint hidden">AK-47 ACTIVE &bull; LEFT CLICK or F: shoot</div>
+      <div id="controls-line" class="controls-line">
+        Camera: <span id="cam-label">ANGLED</span> [C] &bull; Sound: <span id="snd-label">ON</span> [V] &bull; [F11] Fullscreen &bull; [R] Restart
+      </div>
+      <div class="controls-sub">WASD: Move &bull; Mouse: Aim &bull; Space: Jump &bull; Shift: Dash</div>
+    </div>
+
+    <!-- Bottom-Center Event & Next Targets -->
+    <div id="event-banner" class="event-banner hidden"></div>
+    <div id="next-targets" class="next-targets"></div>
+
+    <!-- Bottom-Right GTA Minimap -->
+    <div id="minimap-wrap">
+      <div id="hunters-label" class="hunters-label hidden">HUNTERS: 0 (RED = APPROACHING)</div>
+      <div id="minimap-title" class="minimap-title">MINIMAP [EMERALD DAY]</div>
+      <canvas id="minimap-canvas" width="166" height="166"></canvas>
+    </div>
+
+    <!-- Dynamic CS:GO Crosshair + Hitmarker -->
+    <div id="crosshair" class="crosshair hidden">
+      <div class="ch-line ch-left"></div>
+      <div class="ch-line ch-right"></div>
+      <div class="ch-line ch-top"></div>
+      <div class="ch-line ch-bottom"></div>
+      <div class="ch-dot"></div>
+      <div id="hitmarker" class="hitmarker hidden">&#10005;</div>
+    </div>
+
+    <!-- Screen Flash -->
+    <div id="screen-flash" class="screen-flash"></div>
+
+    <!-- Start Menu / End Game Modal -->
+    <div id="modal-overlay" class="modal-overlay">
+      <div id="menu-box" class="modal-box">
+        <h1 class="modal-title">COLLECTQUEST 3D</h1>
+        <p class="modal-subtitle">Explore the infinite 3D voxel world and collect all 15 required shapes before time runs out!</p>
+        <ul class="briefing-list">
+          <li>Watch your <strong>GTA Minimap</strong> (bottom-right) for shapes &amp; red approaching hunters</li>
+          <li>Stepped on a trap? You have <strong>0.55s</strong> to <strong>JUMP (Space)</strong> or <strong>DASH (Shift)</strong> to disarm it!</li>
+          <li>Chain pickups within 9s for <strong>COMBO BONUS TIME</strong> (capped at +15s)</li>
+          <li>At 40% progress, Hunters spawn and your <strong>AK-47</strong> unlocks (Hold Click / F)</li>
+        </ul>
+        <div class="modal-actions">
+          <button id="play-btn" class="btn-primary">PLAY NOW</button>
+          <button id="open-lb-btn" class="btn-secondary">LEADERBOARD</button>
+        </div>
+      </div>
+
+      <div id="end-box" class="modal-box hidden">
+        <h1 id="end-title" class="modal-title">YOU WIN!</h1>
+        <p id="end-stats" class="modal-subtitle"></p>
+        <div id="submit-score-row" class="submit-row hidden">
+          <input id="player-name-input" type="text" maxlength="20" placeholder="Enter your name..." />
+          <button id="submit-score-btn" class="btn-primary">SAVE SCORE</button>
+        </div>
+        <div id="submit-status" class="submit-status"></div>
+        <div class="lb-section">
+          <h3>FASTEST COMPLETION TIMES</h3>
+          <div id="lb-list" class="lb-list">Loading...</div>
+        </div>
+        <div class="modal-actions">
+          <button id="restart-btn" class="btn-primary">PLAY AGAIN [R]</button>
+          <button id="back-menu-btn" class="btn-secondary">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
