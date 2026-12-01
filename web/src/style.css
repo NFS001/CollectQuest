@@ -526,6 +526,18 @@ button {
   margin-bottom: 8px;
 }
 
+.menu-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #cfe0ff;
+}
+
+.menu-name-row input,
 .submit-row input {
   padding: 9px 12px;
   border-radius: 6px;

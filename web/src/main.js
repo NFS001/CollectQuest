@@ -451,6 +451,7 @@ const ui = {
   endTitle: document.getElementById("end-title"),
   endStats: document.getElementById("end-stats"),
   submitRow: document.getElementById("submit-score-row"),
+  menuNameInput: document.getElementById("menu-name-input"),
   nameInput: document.getElementById("player-name-input"),
   submitBtn: document.getElementById("submit-score-btn"),
   submitStatus: document.getElementById("submit-status"),
@@ -1204,6 +1205,24 @@ function updateCamera() {
 // ─────────────────────────────────────────────────────────────
 //  LEADERBOARD API (MongoDB Atlas via /api/leaderboard)
 // ─────────────────────────────────────────────────────────────
+// Persistent Player Name / Guest_ID
+function getPlayerName() {
+  const fromMenu = ui.menuNameInput?.value.trim();
+  if (fromMenu) {
+    localStorage.setItem("cq_player_name", fromMenu);
+    return fromMenu;
+  }
+  let saved = localStorage.getItem("cq_player_name");
+  if (!saved) {
+    saved = "Guest_" + Math.floor(1000 + Math.random() * 9000);
+    localStorage.setItem("cq_player_name", saved);
+  }
+  return saved;
+}
+if (ui.menuNameInput) {
+  ui.menuNameInput.value = getPlayerName();
+}
+
 async function fetchLeaderboard() {
   try {
     const res = await fetch("/api/leaderboard", { cache: "no-store" });
@@ -1294,50 +1313,59 @@ function endGame(state) {
 
   const elapsed = Math.max(1, performance.now() / 1000 - startTime);
   if (state === "win") {
+    const activeName = getPlayerName();
     ui.endTitle.textContent = "YOU WIN!";
     ui.endTitle.style.color = "#45ff66";
     ui.endStats.textContent = `Collected all ${totalTarget()} shapes in ${elapsed.toFixed(2)}s!`;
     ui.submitRow.classList.remove("hidden");
+    ui.nameInput.value = activeName;
     ui.submitBtn.disabled = false;
-    const submitScore = async () => {
-      if (ui.submitBtn.disabled) return;
-      ui.submitBtn.disabled = true;
+
+    const submitScore = async (nameToSave) => {
       ui.submitStatus.textContent = "Saving score...";
       try {
         const res = await fetch("/api/leaderboard", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: ui.nameInput.value || "Player", timeSeconds: elapsed }),
+          body: JSON.stringify({ name: nameToSave || activeName, timeSeconds: elapsed }),
         });
         const data = await res.json();
         if (data.ok) {
-          ui.submitStatus.textContent = "Score saved to leaderboard!";
-          ui.submitRow.classList.add("hidden");
+          ui.submitStatus.textContent = `Saved as "${nameToSave || activeName}"!`;
+          if (data.scores) renderLeaderboard(data.scores, data.storage);
         } else {
           ui.submitStatus.textContent = data.error || "Could not save score.";
-          ui.submitBtn.disabled = false;
+          fetchLeaderboard();
         }
-        if (data.scores) renderLeaderboard(data.scores, data.storage);
       } catch {
         ui.submitStatus.textContent = "API unavailable in offline preview.";
-        ui.submitBtn.disabled = false;
+        fetchLeaderboard();
       }
     };
-    ui.submitBtn.onclick = submitScore;
+
+    // Auto-save score immediately with Player Name or Guest_XXXX
+    submitScore(activeName);
+
+    ui.submitBtn.onclick = () => {
+      const customName = ui.nameInput.value.trim() || activeName;
+      localStorage.setItem("cq_player_name", customName);
+      if (ui.menuNameInput) ui.menuNameInput.value = customName;
+      submitScore(customName);
+    };
     ui.nameInput.onkeydown = (ev) => {
       if (ev.key === "Enter") {
         ev.preventDefault();
-        submitScore();
+        ui.submitBtn.onclick();
       }
     };
-    setTimeout(() => ui.nameInput.focus(), 50);
+    return;
   } else {
     ui.endTitle.textContent = state === "lose_hp" ? "YOU DIED!" : "TIME'S UP!";
     ui.endTitle.style.color = "#ff4040";
     ui.endStats.textContent = `Collected ${totalCollected()} / ${totalTarget()} required shapes.`;
     ui.submitRow.classList.add("hidden");
+    fetchLeaderboard();
   }
-  fetchLeaderboard();
 }
 
 function updateHUD() {
@@ -1482,7 +1510,7 @@ window.addEventListener("resize", () => {
 });
 
 window.addEventListener("keydown", (e) => {
-  if (document.activeElement === ui.nameInput) return;
+  if (e.target && e.target.tagName === "INPUT") return;
   keysDown.add(e.code);
   if (gameState === "menu" && (e.code === "Enter" || e.code === "Space")) {
     resetGame();
